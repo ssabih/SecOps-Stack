@@ -501,6 +501,8 @@ export const capabilities: Capability[] = [
   { name: "Device alerts, timeline and isolation", group: "Detect & respond", needs: ["mde"] },
   { name: "Advanced hunting over device data (30 days)", group: "Detect & respond", needs: ["mde"] },
   { name: "Cross-domain incidents (email + identity + device)", group: "Detect & respond", needs: ["mde", "workloads"] },
+  { name: "Shadow IT / shadow AI discovery and OAuth app governance (Cloud Apps)", group: "Detect & respond", needs: ["workloads"] },
+  { name: "Session controls for risky SaaS sessions (Cloud Apps)", group: "Detect & respond", needs: ["workloads"] },
   { name: "Automatic attack disruption", group: "Detect & respond", needs: ["mde", "workloads"] },
   { name: "Cloud attack paths & workload alerts", group: "Detect & respond", needs: ["cloud"] },
   { name: "Case management, workbooks, SOC optimisation", group: "Operate the SOC", needs: ["isoc"] },
@@ -521,6 +523,7 @@ export const capabilities: Capability[] = [
 /* ---------------- Glossary ---------------- */
 
 export const glossary: { term: string; def: string; where: string }[] = [
+  { term: "Defender for Cloud Apps (MDCA)", def: "SaaS security: discovers shadow IT and generative-AI apps, governs OAuth apps, controls risky sessions and detects anomalous SaaS activity. Feeds CloudAppEvents into Defender XDR.", where: "XDR workload (E5 / Defender Suite)" },
   { term: "Beaconing", def: "Malware on a compromised device checking in with the attacker's command-and-control server at regular intervals. One connection looks normal; the repeating pattern in firewall or proxy logs gives it away.", where: "Sentinel (firewall/proxy logs), EDR" },
   { term: "Entity mapping", def: "Setting on a Sentinel analytics rule that tags fields (IP, host, user) as entities. Without it, XDR cannot join the alert to an existing incident.", where: "Sentinel" },
   { term: "Microsoft 365 E7", def: "Microsoft 365 E5 plus Microsoft 365 Copilot, Microsoft Entra Suite and Microsoft Agent 365 in one per-user licence. Adds no SOC tooling beyond E5: Sentinel, Defender for Cloud and Perception are still separate.", where: "Licensing" },
