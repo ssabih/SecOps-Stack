@@ -11,7 +11,7 @@ const nameOf = (id: PathId) => pathComponents.find((c) => c.id === id)?.name ?? 
 
 function autonomy(on: Set<PathId>): number {
   if (on.has("perception")) return 5;
-  if (on.has("copilot") && (on.has("xdr") || on.has("workspace"))) return 4;
+  if (on.has("copilot") && (on.has("mdo") || on.has("mdi") || on.has("mdca") || on.has("workspace"))) return 4;
   if (on.has("workspace") || on.has("isoc")) return 3;
   if (on.has("edr")) return 2;
   return 1;
