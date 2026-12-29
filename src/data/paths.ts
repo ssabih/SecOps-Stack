@@ -1,6 +1,6 @@
 import type { CostType, Outcome } from "@/data/simulation";
 
-export type PathId = "edr" | "xdr" | "cloud" | "isoc" | "workspace" | "copilot" | "perception" | "entrasuite" | "agent365";
+export type PathId = "edr" | "mdo" | "mdi" | "mdca" | "cloud" | "isoc" | "workspace" | "copilot" | "perception" | "entrasuite" | "agent365";
 
 export interface PathComponent {
   id: PathId;
@@ -35,20 +35,59 @@ export const pathComponents: PathComponent[] = [
     skipWhen: "Rarely sensible. Only if another EDR is in place, and then you lose Microsoft's cross-domain correlation and attack disruption on devices.",
   },
   {
-    id: "xdr",
-    name: "Defender XDR workloads",
-    role: "Email, identity, SaaS sensors + correlation",
+    id: "mdo",
+    name: "Defender for Office 365 P2",
+    role: "Email and collaboration protection",
     cost: "Per-user licence",
-    requires: ["edr"],
+    requires: [],
     miss: [
-      "AI-written phish is not detonated or pulled back after delivery",
-      "No identity threat detection (token theft, pass-the-hash, lateral movement on-premises)",
-      "No SaaS and OAuth-app visibility",
-      "Alerts are not correlated into one incident per attack",
-      "No automatic attack disruption: containment waits for a human",
+      "AI-written, personalised phish is not detonated in a sandbox or pulled back after delivery (no Safe Links, Safe Attachments, ZAP)",
+      "No automated investigation of email: every reported phish is checked by hand",
+      "No Phishing Triage Agent (it works on Defender for Office 365 reports)",
+      "No attack simulation training against AI-style lures",
     ],
-    partialCover: [{ by: "workspace", text: "Sentinel can ingest Entra sign-in logs and alert on them, without disruption or email remediation" }],
-    skipWhen: "Only on E3-level licensing. Most of the autonomous response story depends on it.",
+    partialCover: [{ by: "edr", text: "Defender for Endpoint still catches the payload once it runs on a device" }],
+    skipWhen: "Only if another secure email gateway is in place, and then you lose email evidence in the XDR incident.",
+    signals: ["EmailEvents", "EmailAttachmentInfo", "EmailUrlInfo", "UrlClickEvents", "EmailPostDeliveryEvents"],
+  },
+  {
+    id: "mdi",
+    name: "Defender for Identity",
+    role: "On-premises identity sensors (AD, AD FS, AD CS)",
+    cost: "Per-user licence",
+    requires: [],
+    miss: [
+      "No detection of credential theft, pass-the-hash, Kerberoasting or DCSync on-premises",
+      "Lateral movement between servers is invisible at the identity layer",
+      "Attack disruption cannot disable a compromised on-premises account",
+      "No identity posture findings (risky service accounts, weak delegation)",
+    ],
+    partialCover: [
+      { by: "edr", text: "Defender for Endpoint sees some credential dumping on onboarded devices" },
+      { by: "workspace", text: "Domain controller security events in Sentinel, with manual response" },
+    ],
+    skipWhen: "Only if you have no on-premises Active Directory. Entra ID Protection (in E5) covers cloud sign-ins either way.",
+    signals: ["IdentityLogonEvents", "IdentityDirectoryEvents", "IdentityQueryEvents", "Identity alerts"],
+  },
+  {
+    id: "mdca",
+    name: "Defender for Cloud Apps",
+    role: "SaaS security: shadow IT/AI, OAuth apps, sessions",
+    cost: "Per-user licence",
+    requires: [],
+    miss: [
+      "No shadow IT and shadow AI discovery: you don't know which AI apps users send data to",
+      "No app governance: malicious or over-permissioned OAuth app consents go unseen",
+      "No session controls (Conditional Access App Control) to block downloads or uploads in risky sessions",
+      "No detection of anomalous SaaS behaviour (impossible travel, mass download, suspicious inbox rules)",
+      "No SaaS response actions such as suspending a user or revoking an app",
+    ],
+    partialCover: [
+      { by: "workspace", text: "SaaS audit logs in Sentinel, with your own rules and manual response" },
+      { by: "agent365", text: "Agent 365 covers your own AI agents, not third-party SaaS and AI apps" },
+    ],
+    skipWhen: "Rarely sensible with heavy SaaS or generative-AI use. It is the main view of where data leaves through cloud apps.",
+    signals: ["CloudAppEvents", "Cloud discovery (shadow IT/AI) data", "App governance alerts", "OAuthAppInfo"],
   },
   {
     id: "cloud",
@@ -73,7 +112,7 @@ export const pathComponents: PathComponent[] = [
     name: "ISOC (no workspace)",
     role: "SOC console: cases, playbooks, optimisation",
     cost: "Included benefit",
-    requires: ["xdr"],
+    requires: ["edr"],
     miss: [
       "No case management to track a campaign across incidents",
       "No natural-language playbooks",
@@ -123,7 +162,7 @@ export const pathComponents: PathComponent[] = [
     name: "Microsoft Perception",
     role: "Multi-agent SOC: red, blue, green",
     cost: "AI consumption",
-    requires: ["edr", "xdr"],
+    requires: ["edr"],
     miss: [
       "No attacker-view recon of your own estate (Recon Agent)",
       "No multi-agent investigation building the full attack story",
@@ -147,7 +186,7 @@ export const pathComponents: PathComponent[] = [
       "No Verified ID for high-assurance identity checks",
     ],
     partialCover: [
-      { by: "xdr", text: "Entra ID P2 in E5 still gives Identity Protection, Conditional Access and PIM" },
+      { by: "mdi", text: "Entra ID P2 in E5 still gives Identity Protection, Conditional Access and PIM" },
       { by: "workspace", text: "Firewall and proxy logs in Sentinel show outbound destinations after the fact" },
     ],
     skipWhen: "If you already run a third-party SSE/ZTNA and identity governance platform. Included in E7; an add-on on E5.",
@@ -166,7 +205,7 @@ export const pathComponents: PathComponent[] = [
       "No one-place block or disable for a misbehaving agent",
     ],
     partialCover: [
-      { by: "xdr", text: "Defender for Cloud Apps shows some agent and app activity in CloudAppEvents" },
+      { by: "mdca", text: "Defender for Cloud Apps shows some agent and app activity in CloudAppEvents, and app governance flags risky OAuth apps" },
       { by: "cloud", text: "Defender for Cloud protects AI apps you host in Azure (prompt injection, jailbreak)" },
     ],
     skipWhen: "If your organisation runs few or no AI agents. Included in E7; also sold standalone.",
@@ -197,9 +236,9 @@ const actorRules: Record<string, Rule[]> = {
   ],
   access: [
     { needs: ["edr"], outcome: "partial", note: "Payload seen on the device only; the phish itself is invisible" },
-    { needs: ["xdr"], outcome: "caught", note: "Phish detonated and pulled back; correlated with the device alert" },
-    { needs: ["xdr", "copilot"], outcome: "auto", note: "Phishing Triage Agent classifies the AI-written phish and its look-alikes" },
-    { needs: ["xdr", "perception"], outcome: "auto", note: "Perception Triage Agent issues a verdict with reasoning" },
+    { needs: ["mdo"], outcome: "caught", note: "Defender for Office 365 detonates the phish and pulls it back (ZAP)" },
+    { needs: ["mdo", "copilot"], outcome: "auto", note: "Phishing Triage Agent classifies the AI-written phish and its look-alikes" },
+    { needs: ["mdo", "perception"], outcome: "auto", note: "Perception Triage Agent issues a verdict with reasoning" },
   ],
   exec: [
     { needs: ["workspace"], outcome: "partial", note: "Windows event logs hint at PowerShell; no response actions" },
@@ -207,48 +246,53 @@ const actorRules: Record<string, Rule[]> = {
   ],
   identity: [
     { needs: ["workspace"], outcome: "partial", note: "Analytics rule on sign-in logs; containment is manual" },
-    { needs: ["xdr"], outcome: "caught", note: "Identity Protection and Defender for Identity flag the stolen token" },
-    { needs: ["edr", "xdr"], outcome: "auto", note: "Attack disruption disables the user and revokes sessions" },
+    { needs: ["mdca"], outcome: "caught", note: "Defender for Cloud Apps flags the token replay as an anomalous SaaS session" },
+    { needs: ["mdi"], outcome: "caught", note: "Defender for Identity and Entra ID Protection flag the stolen identity" },
+    { needs: ["edr", "mdi"], outcome: "auto", note: "Attack disruption disables the user and revokes sessions" },
   ],
   lateral: [
     { needs: ["workspace"], outcome: "partial", note: "Logon events in the SIEM; humans respond at human speed" },
     { needs: ["edr"], outcome: "partial", note: "Seen on onboarded devices; analyst isolates by hand" },
-    { needs: ["edr", "xdr"], outcome: "auto", note: "Attack disruption contains devices at machine speed" },
+    { needs: ["edr", "mdi"], outcome: "auto", note: "Attack disruption contains devices and the account at machine speed" },
   ],
   exfil: [
     { needs: ["edr"], outcome: "partial", note: "Connections from managed devices only; firewall-only path unseen" },
-    { needs: ["workspace"], outcome: "caught", note: "Sentinel rule + TI match alert on the C2 beaconing; separate incident without XDR" },
-    { needs: ["workspace", "xdr"], outcome: "auto", note: "Sentinel raises the alert, XDR joins it to the incident; a Sentinel playbook blocks the C2 address on the firewall" },
+    { needs: ["mdca"], outcome: "partial", note: "Defender for Cloud Apps sees mass download or upload to cloud storage, not the C2 channel" },
+    { needs: ["workspace"], outcome: "caught", note: "Sentinel rule + TI match alert on the C2 beaconing; separate incident without Defender workloads" },
+    { needs: ["workspace", "edr"], outcome: "auto", note: "Sentinel raises the alert, XDR joins it to the device incident; a Sentinel playbook blocks the C2 address on the firewall" },
   ],
   respond: [
     { needs: ["edr"], outcome: "partial", note: "Analyst isolates and remediates by hand" },
-    { needs: ["edr", "xdr"], outcome: "auto", note: "Automated investigation + attack disruption contain the attack" },
-    { needs: ["edr", "xdr", "perception"], outcome: "auto", note: "Contained, then new detections and posture fixes proposed: every attack hardens you" },
+    { needs: ["edr", "mdi"], outcome: "auto", note: "Automated investigation + attack disruption contain the attack" },
+    { needs: ["edr", "mdi", "perception"], outcome: "auto", note: "Contained, then new detections and posture fixes proposed: every attack hardens you" },
   ],
 };
 
 const hijackRules: Record<string, Rule[]> = {
   inject: [
-    { needs: ["xdr"], outcome: "partial", note: "Email and link protection may flag the carrier message, not the hidden instructions" },
+    { needs: ["mdo"], outcome: "partial", note: "Email and link protection may flag the carrier message, not the hidden instructions" },
     { needs: ["cloud"], outcome: "caught", note: "Threat protection for AI services flags prompt injection on AI apps you host in Azure" },
     { needs: ["agent365"], outcome: "caught", note: "Agent behaviour and risk signals show the agent acting off-pattern" },
   ],
   privilege: [
-    { needs: ["xdr"], outcome: "partial", note: "Entra ID P2 shows the agent's app permissions if someone looks" },
+    { needs: ["mdi"], outcome: "partial", note: "Entra ID P2 shows the agent's app permissions if someone looks" },
+    { needs: ["mdca"], outcome: "caught", note: "App governance in Defender for Cloud Apps flags the over-permissioned app" },
     { needs: ["agent365"], outcome: "caught", note: "Agent inventory shows the agent, its owner and its excess access" },
     { needs: ["agent365", "entrasuite"], outcome: "auto", note: "Governance policies and access reviews strip excess agent access before it is abused" },
   ],
   abuse: [
-    { needs: ["xdr"], outcome: "partial", note: "CloudAppEvents records unusual SaaS access, with no agent context" },
+    { needs: ["mdca"], outcome: "caught", note: "Defender for Cloud Apps flags the app's unusual SaaS data access" },
     { needs: ["agent365"], outcome: "caught", note: "Defender and Purview protections extend to the agent's data access" },
     { needs: ["agent365", "perception"], outcome: "auto", note: "Agent risk signals feed triage and investigation agents for a verdict" },
   ],
   egress: [
     { needs: ["workspace"], outcome: "partial", note: "Firewall logs show the upload after it happened" },
+    { needs: ["mdca"], outcome: "partial", note: "Cloud discovery shows the unsanctioned destination; session controls cover browser sessions, not agent API calls" },
     { needs: ["entrasuite"], outcome: "auto", note: "Entra Internet Access web filtering blocks the attacker destination" },
   ],
   contain: [
-    { needs: ["xdr"], outcome: "partial", note: "Disable the account or app registration behind the agent, if you can find it" },
+    { needs: ["mdi"], outcome: "partial", note: "Disable the account or app registration behind the agent, if you can find it" },
+    { needs: ["mdca"], outcome: "caught", note: "Defender for Cloud Apps can revoke or disable the OAuth app; someone has to decide" },
     { needs: ["agent365"], outcome: "auto", note: "Block or disable the agent from one control plane; audit what it touched" },
   ],
 };
@@ -286,22 +330,23 @@ export const scenarios: Scenario[] = [
 
 export const presets: { name: string; licence: string; on: PathId[] }[] = [
   { name: "M365 E3", licence: "M365 E3 only. No Defender P2, no included Security Copilot.", on: [] },
-  { name: "M365 E5", licence: "M365 E5 (or Defender Suite). Security Copilot capacity included.", on: ["edr", "xdr", "isoc", "copilot"] },
-  { name: "M365 E7", licence: "M365 E7 = E5 + Microsoft 365 Copilot + Entra Suite + Agent 365. No extra SOC tooling over E5.", on: ["edr", "xdr", "isoc", "copilot", "entrasuite", "agent365"] },
-  { name: "E5 + Defender for Cloud + Sentinel", licence: "M365 E5 + Azure consumption for Defender for Cloud and Sentinel.", on: ["edr", "xdr", "cloud", "isoc", "workspace", "copilot"] },
-  { name: "E5 + Perception, no Sentinel", licence: "M365 E5 + Defender for Cloud (Azure) + Perception (AI consumption).", on: ["edr", "xdr", "cloud", "isoc", "copilot", "perception"] },
+  { name: "M365 E5", licence: "M365 E5 (or Defender Suite). Security Copilot capacity included.", on: ["edr", "mdo", "mdi", "mdca", "isoc", "copilot"] },
+  { name: "M365 E7", licence: "M365 E7 = E5 + Microsoft 365 Copilot + Entra Suite + Agent 365. No extra SOC tooling over E5.", on: ["edr", "mdo", "mdi", "mdca", "isoc", "copilot", "entrasuite", "agent365"] },
+  { name: "E5 + Defender for Cloud + Sentinel", licence: "M365 E5 + Azure consumption for Defender for Cloud and Sentinel.", on: ["edr", "mdo", "mdi", "mdca", "cloud", "isoc", "workspace", "copilot"] },
+  { name: "E5 + Perception, no Sentinel", licence: "M365 E5 + Defender for Cloud (Azure) + Perception (AI consumption).", on: ["edr", "mdo", "mdi", "mdca", "cloud", "isoc", "copilot", "perception"] },
   { name: "Sentinel only", licence: "No M365 security licence. Sentinel on Azure consumption only.", on: ["workspace"] },
-  { name: "E7 + Defender for Cloud + Sentinel + Perception", licence: "M365 E7 + Azure consumption (Defender for Cloud, Sentinel) + Perception (AI consumption). Every component on.", on: ["edr", "xdr", "cloud", "isoc", "workspace", "copilot", "perception", "entrasuite", "agent365"] },
+  { name: "E7 + Defender for Cloud + Sentinel + Perception", licence: "M365 E7 + Azure consumption (Defender for Cloud, Sentinel) + Perception (AI consumption). Every component on.", on: ["edr", "mdo", "mdi", "mdca", "cloud", "isoc", "workspace", "copilot", "perception", "entrasuite", "agent365"] },
 ];
 
 /** What you would actually buy for a given selection. */
 export function billFor(on: Set<PathId>): { label: string; items: string[] }[] {
   const lic: string[] = [];
-  const e5 = on.has("edr") || on.has("xdr") || on.has("isoc");
+  const workloads = on.has("mdo") || on.has("mdi") || on.has("mdca");
+  const e5 = on.has("edr") || workloads || on.has("isoc");
   const e7Extras = on.has("entrasuite") || on.has("agent365");
   if (e5 && on.has("entrasuite") && on.has("agent365")) lic.push("M365 E7 (covers E5 + Entra Suite + Agent 365)");
   else {
-    if (on.has("xdr") || on.has("isoc")) lic.push("M365 E5 or Defender Suite");
+    if (workloads || on.has("isoc")) lic.push("M365 E5 or Defender Suite (covers Endpoint, Office 365, Identity, Cloud Apps)");
     else if (on.has("edr")) lic.push("Defender for Endpoint P2 (or M365 E5)");
     if (on.has("entrasuite")) lic.push("Entra Suite add-on (or M365 E7)");
     if (on.has("agent365")) lic.push("Agent 365 add-on (or M365 E7)");
